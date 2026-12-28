@@ -37,9 +37,9 @@ def _session_items(request):
 def get_batch(request):
     """Return this session's batch, topped up to BATCH_SIZE random products.
 
-    Items already counted, skipped, or deactivated are dropped. Anything left
-    uncounted from the previous submission stays at the front of the queue.
-    Random top-ups skip zero-quantity products.
+    Items already counted, skipped, deactivated, or zero-quantity are dropped.
+    Anything left uncounted from the previous submission stays at the front
+    of the queue.
     """
     items = _session_items(request)
     counted = counted_item_ids()
@@ -54,6 +54,7 @@ def get_batch(request):
         if item in products
         and products[item].active
         and not products[item].exclude_from_stock_check
+        and products[item].qty != Decimal("0.00")
         and item not in counted
     ]
 
@@ -147,6 +148,8 @@ def add_item_to_queue(request, item_code):
         return False, "Product not found."
     if product.exclude_from_stock_check:
         return False, "That product is marked as no need to check."
+    if product.qty == Decimal("0.00"):
+        return False, "Zero-quantity items are skipped in stock checks."
     if product.item in counted_item_ids():
         return False, "That product has already been counted."
 
@@ -168,7 +171,7 @@ def search_products(query, request, limit=10):
     items = set(_session_items(request))
     counted = counted_item_ids()
     return list(
-        Product.objects.filter(active=True, exclude_from_stock_check=False)
+        _eligible_products()
         .filter(
             Q(product_name__icontains=query)
             | Q(item__icontains=query)

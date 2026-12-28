@@ -17,9 +17,8 @@
 <h1 class="mb-1">Random Stock Check</h1>
 <p class="text-muted mb-3">
     Count up to {{ batch_size }} random products per batch. Zero-quantity items
-    are skipped from random selection. Counted items are never selected again
-    until the history is reset. Leave a quantity blank to send that item back to
-    the queue.
+    are skipped. Counted items are never selected again until the history is
+    reset. Leave a quantity blank to send that item back to the queue.
 </p>
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -108,7 +107,7 @@
                 </table>
             </div>
             {% else %}
-            <p class="text-muted mb-0">No matching products found (or they are already counted/in the batch).</p>
+            <p class="text-muted mb-0">No matching products found (or they are already counted, in the batch, excluded, or zero quantity).</p>
             {% endif %}
         </div>
         {% endif %}
