@@ -65,15 +65,22 @@ def _is_receivables_export(rows):
 
 
 def _is_ageing_receivables_export(rows):
-    """Detect the Tally Ageing Receivables layout.
+    """Detect the Tally Ageing Receivables / Ageing Analysis layout.
 
-    Header: Party Details, Closing Amt, (0-30) Days, ..., (>=151) Days.
+    Supported headers:
+      - Party Details, Closing Amt, ...
+      - Account, (0-30) Days, ..., Total Amt.
     """
     for row in rows:
-        if len(row) < 2:
+        cells = [(cell or "").strip().lower() for cell in row]
+        if len(cells) < 2:
             continue
-        cells = [(cell or "").strip().lower() for cell in row[:2]]
         if cells[0] == "party details" and cells[1] == "closing amt":
+            return True
+        if cells[0] == "account" and any(
+            c in {"total amt.", "total amt", "total amount", "closing amt"}
+            for c in cells[1:]
+        ):
             return True
     return False
 
@@ -364,15 +371,18 @@ def _import_receivables_rows(rows, result):
 
 
 def _import_ageing_receivables_rows(rows, result):
-    """Import a Tally Ageing Receivables (FIFO Basis) export.
+    """Import a Tally Ageing Receivables / Ageing Analysis export.
 
-    Each data row is one party:
-        0 = Party Details, 1 = Closing Amt, 2..7 = ageing buckets.
+    Supports both:
+      - Party Details, Closing Amt, ... (closing amount in column 1)
+      - Account, ..., Total Amt. (total amount in the named column)
+
     The report has no bill references, so one summary invoice is stored
     per party using the report's "as on" date.
     """
     header_seen = False
     report_date = None
+    amount_col = 1
     closing_by_account = {}
 
     for row in rows:
@@ -386,24 +396,32 @@ def _import_ageing_receivables_rows(rows, result):
                     break
 
         if not header_seen:
-            if (
-                account.lower() == "party details"
-                and _cell(row, 1).strip().lower() == "closing amt"
-            ):
+            cells = [(cell or "").strip().lower() for cell in row]
+            if cells[:2] == ["party details", "closing amt"]:
                 header_seen = True
+                amount_col = 1
+                continue
+            if cells and cells[0] == "account":
+                for idx, name in enumerate(cells):
+                    if name in {"total amt.", "total amt", "total amount", "closing amt"}:
+                        header_seen = True
+                        amount_col = idx
+                        break
+                if header_seen:
+                    continue
             continue
 
-        if account.lower() == "totals":
+        if account.lower() in {"totals", "total", "grand total"}:
             break
 
-        if not account or account.lower() == "party details":
+        if not account or account.lower() in {"party details", "account"}:
             if closing_by_account:
                 break
             continue
 
         closing_by_account[account] = (
             closing_by_account.get(account, Decimal("0.00"))
-            + _to_decimal(_cell(row, 1))
+            + _to_decimal(_cell(row, amount_col))
         )
 
     report_date = report_date or date.today()

@@ -16,7 +16,7 @@ from django.conf import settings
 
 # File ids of the shared export sheets on Google Drive.
 # Customers: Ageing Receivables (FIFO Basis) export.
-CUSTOMER_FILE_ID = "1YBP-jKWjIvAbT6cf1b8CiwE81wJ_sMgizs2GPj4xmu0"
+CUSTOMER_FILE_ID = "1FacgEzSllcviheJ2wCCN9Br8fepPsHlsnjZOW551luE"
 
 INVENTORY_FILE_ID = "1u4THA5ws3dPZ8n7b0z6XvaEyyZ55ikOU_DtdQMdan-0"
 
