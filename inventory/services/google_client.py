@@ -18,7 +18,7 @@ from django.conf import settings
 # Customers: Ageing Receivables (FIFO Basis) export.
 CUSTOMER_FILE_ID = "1YBP-jKWjIvAbT6cf1b8CiwE81wJ_sMgizs2GPj4xmu0"
 
-INVENTORY_FILE_ID = "175q7kE9L1c0HNqrkMfZ7cP0OqK4ySP-SB6PmFz-xtj4"
+INVENTORY_FILE_ID = "1u4THA5ws3dPZ8n7b0z6XvaEyyZ55ikOU_DtdQMdan-0"
 
 # The customer source is a native Google Sheet, so use the Sheets CSV
 # export endpoint instead of the Drive download endpoint.
