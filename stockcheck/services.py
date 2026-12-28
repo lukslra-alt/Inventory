@@ -3,6 +3,7 @@
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
+from django.db.models import Q
 
 from inventory.models import Product
 
@@ -15,6 +16,14 @@ QUEUE_SESSION_KEY = "stock_check_queue"
 def counted_item_ids():
     """Product ids that already have a count, so they are never repeated."""
     return set(StockCheckRecord.objects.values_list("product_id", flat=True))
+
+
+def _eligible_products():
+    """Products that may be randomly selected for a stock check."""
+    return Product.objects.filter(
+        active=True,
+        exclude_from_stock_check=False,
+    ).exclude(qty=Decimal("0.00"))
 
 
 def _session_items(request):
@@ -30,6 +39,7 @@ def get_batch(request):
 
     Items already counted, skipped, or deactivated are dropped. Anything left
     uncounted from the previous submission stays at the front of the queue.
+    Random top-ups skip zero-quantity products.
     """
     items = _session_items(request)
     counted = counted_item_ids()
@@ -50,7 +60,7 @@ def get_batch(request):
     if len(queue) < BATCH_SIZE:
         taken = {product.item for product in queue}
         candidates = (
-            Product.objects.filter(active=True, exclude_from_stock_check=False)
+            _eligible_products()
             .exclude(item__in=counted)
             .exclude(item__in=taken)
             .order_by("?")[: BATCH_SIZE - len(queue)]
@@ -122,6 +132,52 @@ def process_batch(request, queue):
 def clear_queue(request):
     """Discard the current batch so the next page is a fresh random 20."""
     request.session.pop(QUEUE_SESSION_KEY, None)
+
+
+def add_item_to_queue(request, item_code):
+    """Add a specific product to the current batch if it is eligible."""
+    item_code = (item_code or "").strip()
+    if not item_code:
+        return False, "Choose a product to add."
+
+    product = Product.objects.filter(
+        item=item_code, active=True
+    ).first()
+    if not product:
+        return False, "Product not found."
+    if product.exclude_from_stock_check:
+        return False, "That product is marked as no need to check."
+    if product.item in counted_item_ids():
+        return False, "That product has already been counted."
+
+    items = _session_items(request)
+    if product.item in items:
+        return False, "That product is already in the current batch."
+
+    items.append(product.item)
+    request.session[QUEUE_SESSION_KEY] = items
+    return True, f'Added "{product.product_name}" to the batch.'
+
+
+def search_products(query, request, limit=10):
+    """Find active products to add manually to the current batch."""
+    query = (query or "").strip()
+    if not query:
+        return []
+
+    items = set(_session_items(request))
+    counted = counted_item_ids()
+    return list(
+        Product.objects.filter(active=True, exclude_from_stock_check=False)
+        .filter(
+            Q(product_name__icontains=query)
+            | Q(item__icontains=query)
+            | Q(hierarchy_path__icontains=query)
+        )
+        .exclude(item__in=counted)
+        .exclude(item__in=items)
+        .order_by("product_name")[:limit]
+    )
 
 
 @transaction.atomic

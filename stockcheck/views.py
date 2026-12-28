@@ -1,12 +1,14 @@
 """Views for random physical stock checks."""
 
 from functools import wraps
+from urllib.parse import quote_plus
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from inventory.models import Product
@@ -32,9 +34,26 @@ def staff_check_required(view_func):
 def stock_check(request):
     """Show a random batch of 20 and save submitted counts or skips."""
     if request.method == "POST":
-        if request.POST.get("action") == "new_batch":
+        action = request.POST.get("action")
+
+        if action == "new_batch":
             services.clear_queue(request)
             messages.info(request, "Started a new random batch.")
+            return redirect("stock_check")
+
+        if action == "add_item":
+            ok, message = services.add_item_to_queue(
+                request, request.POST.get("item")
+            )
+            if ok:
+                messages.success(request, message)
+            else:
+                messages.warning(request, message)
+            query = (request.POST.get("q") or "").strip()
+            if query:
+                return redirect(
+                    reverse("stock_check") + "?q=" + quote_plus(query)
+                )
             return redirect("stock_check")
 
         queue = services.get_batch(request)
@@ -53,6 +72,8 @@ def stock_check(request):
         )
         return redirect("stock_check")
 
+    query = (request.GET.get("q") or "").strip()
+    search_results = services.search_products(query, request) if query else []
     batch = services.get_batch(request)
     excluded = Product.objects.filter(
         exclude_from_stock_check=True
@@ -70,6 +91,8 @@ def stock_check(request):
             "counted_total": StockCheckRecord.objects.count(),
             "excluded_total": excluded.count(),
             "excluded_page": excluded_page,
+            "query": query,
+            "search_results": search_results,
         },
     )
 
