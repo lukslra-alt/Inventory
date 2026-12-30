@@ -1,5 +1,6 @@
 """Views for random physical stock checks."""
 
+from decimal import Decimal
 from functools import wraps
 from urllib.parse import quote_plus
 
@@ -89,6 +90,9 @@ def stock_check(request):
             "batch": batch,
             "batch_size": services.BATCH_SIZE,
             "counted_total": StockCheckRecord.objects.count(),
+            "mismatch_total": StockCheckRecord.objects.exclude(
+                variance=Decimal("0.00")
+            ).count(),
             "excluded_total": excluded.count(),
             "excluded_page": excluded_page,
             "query": query,
@@ -125,3 +129,22 @@ def restore_product(request):
         messages.info(request, "That product was not excluded.")
 
     return redirect("stock_check")
+
+
+@staff_check_required
+def mismatch_report(request):
+    """List counted items where the physical count differs from system qty."""
+    records = (
+        StockCheckRecord.objects.select_related("product", "checked_by")
+        .exclude(variance=Decimal("0.00"))
+        .order_by("-checked_at")
+    )
+    page_obj = Paginator(records, 50).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "stockcheck/mismatch_report.html",
+        {
+            "page_obj": page_obj,
+            "mismatch_total": records.count(),
+        },
+    )
