@@ -34,6 +34,17 @@ def _session_items(request):
     return list(dict.fromkeys(str(item) for item in items))
 
 
+def _category_sort_key(product):
+    return (
+        (product.category or "").strip().lower(),
+        (product.subcategory or "").strip().lower(),
+        (product.level3 or "").strip().lower(),
+        (product.level4 or "").strip().lower(),
+        (product.product_name or "").strip().lower(),
+        (product.item or "").strip().lower(),
+    )
+
+
 def get_batch(request):
     """Return this session's batch, topped up to BATCH_SIZE random products.
 
@@ -68,6 +79,7 @@ def get_batch(request):
         )
         queue.extend(candidates)
 
+    queue.sort(key=_category_sort_key)
     request.session[QUEUE_SESSION_KEY] = [product.item for product in queue]
     return queue
 
